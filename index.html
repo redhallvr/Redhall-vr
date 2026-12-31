@@ -6,7 +6,7 @@
 <title>REDHALL VR</title>
 <style>body{margin:0;background:#000;overflow:hidden}p{position:fixed;top:8px;left:8px;color:#f66;font:14px sans-serif}</style>
 <script type="importmap">
-{"imports":{"three":"https://unpkg.com","three/addons/":"https://unpkg.com"}}
+{"imports":{"three":"https://unpkg.com"/three@0.170.0/build/three.module.js,"three/addons/":"https://unpkg.com"}}/three@0.170.0/examples/jsm/
 </script>
 </head>
 <body>
@@ -176,7 +176,8 @@ const netBtns=['HOST','JOIN'].map((n,i)=>{
 let peer=null,conns=[],isHost=false;
 const others=new Map();
 const script=document.createElement('script');
-script.src='https://unpkg.com';
+script.src='https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+
 document.head.append(script);
 
 const arr=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(Number.isFinite);
