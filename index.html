@@ -4,10 +4,19 @@
 <head>
 <meta charset="utf-8">
 <title>REDHALL VR</title>
-<style>body{margin:0;background:#000;overflow:hidden}p{position:fixed;top:8px;left:8px;color:#f66;font:14px sans-serif}</style>
+<style>body{margin:0;background:#000;overflow:hidden}p{position:fixed;top:8px;left:8px;color:#f66;font:14px sans-serif}</style><script>
+function showError(text){
+  const d=document.createElement('pre');
+  d.style.cssText='position:fixed;top:60px;left:8px;right:8px;z-index:99;color:#fff;font-size:18px;white-space:pre-wrap';
+  d.textContent=text;
+  document.documentElement.appendChild(d);
+}
+addEventListener('error',e=>showError(e.message?e.message+' (line '+e.lineno+')':'A file failed to load'),true);
+addEventListener('unhandledrejection',e=>showError(String(e.reason)));
+</script>
 <script type="importmap">
-  {"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js"
-  ","three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}
+{"imports":{"three":"https://unpkg.com/three@0.170.0/build/three.module.js",
+"three/addons/":"https://unpkg.com/three@0.170.0/examples/jsm/"}}
 </script>
 </head>
 <body>
