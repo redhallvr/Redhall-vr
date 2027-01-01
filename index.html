@@ -592,6 +592,7 @@ scene.onBeforeRender=(...a)=>{
   if(mode===0)M.visible=!hunted&&!isMonster;
 };
 // ===== ACID POOLROOMS + MONSTER VOTE =====
+  // ===== ACID POOLROOMS + MONSTER VOTE =====
 const tc=document.createElement('canvas');tc.width=tc.height=64;
 const tx=tc.getContext('2d');tx.fillStyle='#44655f';tx.fillRect(0,0,64,64);tx.fillStyle='#fff';tx.fillRect(3,3,58,58);
 function tiles(color,u,v){
@@ -671,6 +672,7 @@ scene.onBeforeRender=(...a)=>{
     if(d<1.1){run=null;roar();melt();return;}
   }
   sludge.position.y=-.3+Math.sin(now/300)*.15;sludge.rotation.y=Math.atan2(dx,dz);
-};  </script>
+};
+</script>
 </body>
 </html>
