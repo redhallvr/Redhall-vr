@@ -498,6 +498,99 @@ R.setAnimationLoop(()=>{
   rig.position.add(off);R.render(scene,cam);rig.position.sub(off);
 });
 addEventListener('resize',()=>{if(R.xr.isPresenting)return;cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight);});
-</script>
+// ===== UPDATE 2 =====
+hands.forEach(h=>{
+  h.ball.children.forEach(c=>c.visible=false);
+  h.ball.scale.set(1.25,1.25,1.25);
+  const prev=h.grip.getWorldPosition;
+  h.grip.getWorldPosition=v=>{prev(v);const sh=cam.getWorldPosition(V());sh.y-=.25;return v.sub(sh).multiplyScalar(1.15).add(sh);};
+});
+M.traverse(o=>{
+  if(o.geometry?.type!=='BoxGeometry')return;
+  const {width:w,height:h,depth:d}=o.geometry.parameters;
+  if(d<.1)o.position.z+=.03;
+  o.geometry=h>w*2?new THREE.CapsuleGeometry(w/2,h-w,8,16):new THREE.SphereGeometry(.5,24,18).scale(w*1.1,h*1.1,d*1.1);
+});
+const mansion=scene.children.filter(o=>(o.isMesh||o===logo)&&!hands.some(h=>h.ball===o)&&!orbs.includes(o)&&!myBody.arms.includes(o));
+const savedWalls=[...walls],hook=scene.onBeforeRender;
+let away=false,wasPlanted=false,before=performance.now();
+scene.onBeforeRender=(...a)=>{
+  hook(...a);
+  const now=performance.now(),dt=Math.min((now-before)/1000,.05);before=now;
+  if((mode===4)!==away){
+    away=mode===4;
+    mansion.forEach(o=>o.visible=!away);
+    walls.length=0;if(!away)walls.push(...savedWalls);
+    scene.background.set(away?0x0b2412:0);scene.fog.color.copy(scene.background);
+    scene.fog.near=4;scene.fog.far=away?55:26;acid.scale.y=away?2:1;
+    if(away){
+      const p=cam.getWorldPosition(V());
+      rig.position.set(rig.position.x-p.x,.5,rig.position.z+13.8-p.z);
+      vel.set(0,0,0);hands.forEach(h=>h.anchor=null);
+    }
+  }
+  for(const h of hands)
+    if(h.anchor&&h.grip.getWorldPosition(V()).sub(h.anchor).dot(h.n)>.01)h.anchor=null;
+  const planted=hands.some(h=>h.anchor);
+  if(planted){
+    const x=vel.x*dt*.4,z=vel.z*dt*.4;
+    rig.position.x+=x;rig.position.z+=z;
+    hands.forEach(h=>{if(h.anchor){h.anchor.x+=x;h.anchor.z+=z;}});
+  }else if(wasPlanted)vel.multiplyScalar(1.3).clampLength(0,8);
+  wasPlanted=planted;
+};
+// ===== PLAY AS BUTCHER + MELTING ARMS =====
+let isMonster=false,tagWait=0,tick=performance.now();
+const beBtn=box(.34,.2,.1,glow(0x990000),-1.6,1.2,12.65),beText=sign('BE BUTCHER',.52,.13,'#f55',-1.6,1.45,12.66);
+const oldSend=send,oldShow=show,oldDrop=drop,prevHook=scene.onBeforeRender;
+send=function(d,skip){if(d.p&&!skip)d.monster=isMonster;oldSend(d,skip);};
+show=function(d){
+  oldShow(d);
+  const o=others.get(d?.id);if(!o)return;
+  if(d.monster&&!o.monster){o.monster=M.clone();o.monster.visible=true;scene.add(o.monster);}
+  if(!d.monster&&o.monster){scene.remove(o.monster);o.monster=null;o.head.visible=true;}
+  if(o.monster){
+    const f=V(0,0,-1).applyQuaternion(o.head.quaternion);
+    o.monster.position.set(o.head.position.x,0,o.head.position.z);o.monster.rotation.y=Math.atan2(f.x,f.z);
+    o.head.visible=false;o.hands.forEach(h=>h.visible=false);
+  }
+};
+drop=function(id){const o=others.get(id);if(o?.monster)scene.remove(o.monster);oldDrop(id);};
+function skeleton(){
+  const g=new THREE.Group(),flesh=ball(.11,mat(0x7a2a1a),0,0,0,g);
+  box(.035,.035,.35,bone,0,0,.2,g);
+  for(let k=0;k<4;k++)box(.016,.016,.12,bone,-.036+k*.024,0,-.04,g);
+  scene.add(g);return {g,flesh,age:0,drip:0};
+}
+scene.onBeforeRender=(...a)=>{
+  prevHook(...a);
+  const now=performance.now(),dt=Math.min((now-tick)/1000,.05);tick=now;tagWait-=dt;
+  for(const h of hands){
+    if(h.lost&&!h.fx)h.fx=skeleton();
+    if(!h.lost&&h.fx){scene.remove(h.fx.g);h.fx=null;}
+    const f=h.fx;if(!f)continue;
+    f.age+=dt;f.drip-=dt;f.g.visible=f.age<6;
+    h.grip.getWorldPosition(f.g.position);h.ray.getWorldQuaternion(f.g.quaternion);
+    f.flesh.scale.setScalar(Math.max(.01,1-f.age/3.5));
+    if(f.age<3.5&&f.drip<0){f.drip=.35;burst(f.g.position,3);snd(2500,0,.25,.15,'high',true);}
+  }
+  beBtn.visible=beText.visible=mode!==4;
+  if(mode===0&&tagWait<0&&hands.some(h=>!h.lost&&h.ball.position.distanceTo(beBtn.position)<.22)){
+    tagWait=1.5;isMonster=!isMonster;beText.set(isMonster?'YOU ARE IT':'BE BUTCHER');roar();
+  }
+  if(isMonster)hands.forEach(h=>{h.fur.color.set(0x550000);h.claws.visible=true;h.claws.children.forEach(c=>c.visible=true);});
+  let hunted=false;
+  for(const o of others.values()){
+    if(!o.monster)continue;
+    hunted=true;o.monster.visible=mode!==4;
+    const b=bodies.get(o);if(b){b.torso.visible=false;b.arms.forEach(x=>x.visible=false);}
+    const near=Math.hypot(headPos.x-o.monster.position.x,headPos.z-o.monster.position.z)<1.4;
+    if(mode===0&&!isMonster&&tagWait<0&&headPos.z<10&&near){
+      tagWait=4;roar();red.material.opacity=.8;msg='THE BUTCHER GOT YOU';end=3;respawn=true;
+    }
+  }
+  if(mode===0)M.visible=!hunted&&!isMonster;
+};
+  </script>
 </body>
 </html>
