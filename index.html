@@ -591,6 +591,86 @@ scene.onBeforeRender=(...a)=>{
   }
   if(mode===0)M.visible=!hunted&&!isMonster;
 };
-  </script>
+// ===== ACID POOLROOMS + MONSTER VOTE =====
+const tc=document.createElement('canvas');tc.width=tc.height=64;
+const tx=tc.getContext('2d');tx.fillStyle='#44655f';tx.fillRect(0,0,64,64);tx.fillStyle='#fff';tx.fillRect(3,3,58,58);
+function tiles(color,u,v){
+  const t=new THREE.CanvasTexture(tc);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(u,v);t.colorSpace=THREE.SRGBColorSpace;
+  return new THREE.MeshLambertMaterial({color,map:t});
+}
+const hall=new THREE.Group();hall.visible=false;scene.add(hall);
+for(const x of[-12,12])box(.5,9,80,tiles(0xddeeee,160,18),x,4.5,-12,hall);
+for(const z of[-44,19])box(24,9,.5,tiles(0xddeeee,48,18),0,4.5,z,hall);
+for(let z=8;z>-40;z-=12)for(const x of[-8,8])mesh(new THREE.CylinderGeometry(1,1,9,20),tiles(0xeeffff,12,18),x,4.5,z,hall);
+function plank(x,z,w,d,color,sinks){
+  const o=box(w,.25,d,tiles(color,w*2,d*2),x,.375,z,arena);
+  const b=new THREE.Box3(V(x-w/2,.25,z-d/2),V(x+w/2,.5,z+d/2));
+  slabs.push(b);
+  return {o,b,sinks,gone:false};
+}
+buildRace=function(){
+  arena.children.filter(o=>o!==acid&&!bubbles.includes(o)).forEach(o=>arena.remove(o));
+  slabs.length=0;
+  for(const x of[-12,12])slabs.push(new THREE.Box3(V(x-.25,0,-44),V(x+.25,5,19)));
+  let seed=Number(digits.join(''))*31+acidLevel;
+  const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  plank(0,13.8,5,5,0x88ddcc,false);
+  const pads=[],gap=Math.min(3,1.6+.25*acidLevel),w=Math.max(.9,1.7-.12*acidLevel);
+  let front=11.3;
+  while(front>-28){
+    const d=2.5+rnd()*2,z=front-gap-d/2,sinks=rnd()<Math.min(.7,.2+.1*acidLevel);
+    pads.push(plank(rnd()*3-1.5,z,w,d,sinks?0xffaa66:0x88ddcc,sinks));
+    front=z-d/2;
+  }
+  const goal=plank(0,front-gap-2,4,4,0xffdd44,false);
+  const mid=pads[Math.floor(pads.length/2)].o.position;
+  arm.position.set(mid.x,1.5,mid.z);arm.visible=true;
+  orbs.forEach(o=>o.visible=false);
+  run={pads,goal,left:Math.max(35,90-7*(acidLevel-1)),age:0};
+  sludge.position.set(0,-1.5,-30);
+};
+const sludge=new THREE.Group();sludge.visible=false;scene.add(sludge);
+const slime=mat(0x2f7a1f),fang=mat(0xeeeecc);
+ball(.8,slime,0,.5,0,sludge).scale.set(1,1.2,1);
+for(const s of[-1,1]){
+  ball(.14,glow(0xffff00),s*.28,1,.68,sludge);
+  mesh(new THREE.CapsuleGeometry(.14,1.1,6,10),slime,s*.95,.7,.3,sludge).rotation.z=s*.9;
+}
+ball(.38,glow(0x220000),0,.45,.6,sludge);
+for(let k=-2;k<=2;k++){cone(.06,.2,fang,k*.12,.66,.92,sludge).rotation.x=Math.PI;cone(.06,.2,fang,k*.12,.25,.92,sludge);}
+let myVote=false,voteWait=0,voteTick=performance.now();
+const votes=[true,false].map((yes,i)=>{
+  const x=i?1.3:-1.3,b=box(.34,.2,.1,glow(yes?0x33aa22:0xaa2222),x,1.2,12,hall);
+  sign(yes?'VOTE MONSTER':'NO MONSTER',.6,.15,'#000',x,1.45,12.02,0,hall);
+  b.yes=yes;return b;});
+const tally=sign('',1.6,.2,'#000',0,1.85,11.9,0,hall);
+const send2=send,show2=show,hook2=scene.onBeforeRender;
+send=function(d,skip){if(d.p&&!skip)d.vote=myVote;send2(d,skip);};
+show=function(d){show2(d);const o=others.get(d?.id);if(o)o.vote=!!d.vote;};
+scene.onBeforeRender=(...a)=>{
+  hook2(...a);
+  const now=performance.now(),dt=Math.min((now-voteTick)/1000,.05);voteTick=now;voteWait-=dt;
+  const on=mode===4;
+  hall.visible=on;
+  const all=[myVote,...[...others.values()].map(o=>!!o.vote)],yes=all.filter(Boolean).length,monster=yes>all.length-yes;
+  sludge.visible=on&&monster;
+  if(!on)return;
+  scene.background.set(0xcfe8ea);scene.fog.color.set(0xcfe8ea);scene.fog.near=8;scene.fog.far=58;
+  hemi.intensity=1.6;lamps.forEach(l=>l.intensity=0);acid.scale.y=3;
+  for(const b of votes){
+    if(voteWait<0&&hands.some(h=>!h.lost&&h.ball.position.distanceTo(b.position)<.22)){voteWait=1;myVote=b.yes;snd(500,900,.2,.3);}
+  }
+  tally.set(`Monster votes ${yes}/${all.length}`);
+  if(!run)return;
+  run.age+=dt;
+  if(!monster||run.age<6)return;
+  const dx=headPos.x-sludge.position.x,dz=headPos.z-sludge.position.z,d=Math.hypot(dx,dz);
+  if(headPos.z<11){
+    const s=(.9+.12*acidLevel)*dt;
+    sludge.position.x+=dx/(d||1)*s;sludge.position.z+=dz/(d||1)*s;
+    if(d<1.1){run=null;roar();melt();return;}
+  }
+  sludge.position.y=-.3+Math.sin(now/300)*.15;sludge.rotation.y=Math.atan2(dx,dz);
+};  </script>
 </body>
 </html>
